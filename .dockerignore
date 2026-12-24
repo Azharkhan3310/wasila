@@ -1,0 +1,7 @@
+.streamlit/secrets.toml
+*service-account*.json
+*firebase-adminsdk*.json
+*.db
+__pycache__/
+.venv/
+.git
