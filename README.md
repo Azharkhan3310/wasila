@@ -4,6 +4,8 @@
 
 Built for CodeStorm Karachi 2026, track: *Khidmat - Community Welfare*.
 
+**Live demo:** https://wasila-394920616225.asia-south1.run.app
+
 ## Problem
 Donors often can't tell whether a request for help is genuine, and people in need struggle to present their case. Wasila puts a welfare organisation in between.
 
@@ -42,3 +44,4 @@ Real login, a licensed payment partner, and in-kind giving: donors buy rations o
 
 ## Built with
 Python and Streamlit. AI coding tools were used during development.
+
