@@ -1,11 +1,11 @@
-# Khidmat 🤝
+# Wasila 🤝
 
 **Speak your need in Urdu. A welfare organisation verifies it. Donors fund verified cases through that organisation.**
 
 Built for CodeStorm Karachi 2026, track: *Khidmat - Community Welfare*.
 
 ## Problem
-Donors often can't tell whether a request for help is genuine, and people in need struggle to present their case. Khidmat puts a welfare organisation in between.
+Donors often can't tell whether a request for help is genuine, and people in need struggle to present their case. Wasila puts a welfare organisation in between.
 
 ## Flow
 1. **Person in need** speaks or types in Urdu, Roman Urdu or English. Gemini turns it into a structured case.

@@ -7,10 +7,12 @@ import streamlit as st
 import core
 from store import FirestoreStore, SqliteStore, new_id
 
-st.set_page_config(page_title="Khidmat", page_icon="🤝", layout="centered")
+st.set_page_config(page_title="Wasila",page_icon="🤝", layout="centered")
 
 ROLES = {"needy": "🙋 Zaroorat mand", "org": "🏢 Idara", "donor": "💚 Donor"}
-URGENCY = {"high": "🔴 Fori", "medium": "🟠 Darmiyana", "low": "🟢 Aam"}
+ORG_FOR = {"medical": "org-umeed", "blood": "org-umeed", "emergency": "org-umeed",
+           "food": "org-roshni", "education": "org-roshni"}
+URGENCY = {"high":"🔴 Fori", "medium": "🟠 Darmiyana", "low": "🟢 Aam"}
 STATUS = {"pending": "⏳ Idara check kar raha hai", "verified": "✅ Verified", "rejected": "❌ Manzoor nahi hua", "completed": "🎉 Madad pohanch gayi"}
 
 
@@ -66,8 +68,8 @@ def progress(case, donations):
 # ---------- Login ----------
 
 def login_page():
-    st.title("🤝 Khidmat")
-    st.write("Apni zaroorat bolein. Idara verify karega. Donor madad karega.")
+    st.title("🤝 Wasila")
+    st.write("Zaroorat se madad tak, bharose ke saath")
     st.info("Yeh demo hai. Asli CNIC, phone ya medical kaghzaat na dalein.")
     role = st.radio("Aap kaun hain?", list(ROLES), format_func=ROLES.get, horizontal=True)
     people = {u["id"]: u["name"] for u in store.all("users") if u["role"] == role}
@@ -76,7 +78,7 @@ def login_page():
         st.session_state.user_id = chosen
         st.rerun()
     if role == "org":
-        st.caption("Naya idara sirf Khidmat ki team jor sakti hai, taake koi farzi idara na bana le.")
+        st.caption("Naya idara sirf Wasila ki team jor sakti hai, taake koi farzi idara na bana le.")
         return
     with st.expander("Naya account banayein"), st.form("signup"):
         name = st.text_input("Naam")
@@ -141,14 +143,16 @@ def new_need_page():
                 phone = f"📞 {s['phone']} · " if s["phone"] else ""
                 maps = "https://www.google.com/maps/search/?api=1&query=" + quote_plus(f"{s['name']} Karachi")
                 st.markdown(f"**{s['name']}**: {s['help']}  \n{phone}[Google Maps]({maps}) · [Source]({s['source']})")
-            st.caption("Jane se pehle confirm kar lein. Yeh idare Khidmat ke partner nahi hain.")
+            st.caption("Jane se pehle confirm kar lein. Yeh idare Wasila ke partner nahi hain.")
 
     st.subheader("Case idare ko bhejein")
     orgs = {u["id"]: f"{u['name']} - {u['about']}" for u in store.all("users") if u["role"] == "org"}
     with st.form("case"):
         summary = st.text_area("Donor ko yeh nazar aayega (naam ya phone na likhein)", key="summary")
         target = st.number_input("Kitni raqam chahiye (Rs)", min_value=500, max_value=5_000_000, step=500, key="target")
-        org_id = st.selectbox("Kaun sa idara verify kare?", list(orgs), format_func=orgs.get)
+        ids = list(orgs)
+        best = ORG_FOR.get(need.category)
+        org_id = st.selectbox("Kaun sa idara verify kare?", ids, index=ids.index(best) if best in ids else 0, format_func=orgs.get)
         photo = st.file_uploader("Saboot ki photo, jaise parcha ya bill (sirf idara dekhega)", ["jpg", "jpeg", "png"])
         agree = st.checkbox("Idara meri maloomat dekh sakta hai, aur photo Gemini se check ho sakti hai")
         if st.form_submit_button("Case bhejein", type="primary"):
@@ -363,7 +367,7 @@ def profile_page():
 
 PAGES = {}
 if not user:
-    st.navigation([st.Page(login_page, title="Khidmat", icon="🤝")]).run()
+    st.navigation([st.Page(login_page, title="Wasila",icon="🤝")]).run()
 else:
     PAGES["profile"] = st.Page(profile_page, title="Profile", icon="👤", url_path="profile")
     if user["role"] == "needy":

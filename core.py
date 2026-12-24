@@ -40,7 +40,7 @@ class DocCheck(BaseModel):
     concerns: list[str] = Field(description="Mismatches or missing details a human should check. Empty if none")
 
 
-NEED_PROMPT = """You are Khidmat, an intake assistant for people in Karachi who need welfare help.
+NEED_PROMPT = """You are Wasila, an intake assistant for people in Karachi who need welfare help.
 The user may speak or write Urdu, Roman Urdu, Sindhi or English.
 Write public_summary and question in {language}.
 - 'emergency' = life in danger right now. 'blood' = blood is needed. 'medical' = treatment, medicine or tests.
