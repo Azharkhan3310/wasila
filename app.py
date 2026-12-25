@@ -72,7 +72,7 @@ def login_page():
     st.write("Zaroorat se madad tak, bharose ke saath")
     st.info("Yeh demo hai. Asli CNIC, phone ya medical kaghzaat na dalein.")
     role = st.radio("Aap kaun hain?", list(ROLES), format_func=ROLES.get, horizontal=True)
-    people = {u["id"]: u["name"] for u in store.all("users") if u["role"] == role}
+    people = {u["id"]: u["name"] for u in store.all("users") if u["role"] == role and not u.get("walk_in")}
     chosen = st.selectbox("Account", list(people), format_func=people.get)
     if st.button("Dakhil hon", type="primary", use_container_width=True):
         st.session_state.user_id = chosen
@@ -122,7 +122,8 @@ def new_need_page():
             if need:
                 st.session_state.need = need
                 st.session_state.summary = need.public_summary
-                st.session_state.target = max(need.amount, 500)
+                st.session_state.target = min(max(need.amount, 500), 5_000_000)
+                st.session_state.people = min(max(need.people, 1), 100)
 
     need = st.session_state.get("need")
     if not need:
@@ -150,6 +151,7 @@ def new_need_page():
     with st.form("case"):
         summary = st.text_area("Donor ko yeh nazar aayega (naam ya phone na likhein)", key="summary")
         target = st.number_input("Kitni raqam chahiye (Rs)", min_value=500, max_value=5_000_000, step=500, key="target")
+        people = st.number_input("Kitne logon ke liye?", min_value=1, max_value=100, key="people")
         ids = list(orgs)
         best = ORG_FOR.get(need.category)
         org_id = st.selectbox("Kaun sa idara verify kare?", ids, index=ids.index(best) if best in ids else 0, format_func=orgs.get)
@@ -172,7 +174,7 @@ def new_need_page():
                             check = core.check_document(jpeg, need.transcript, API_KEY)
                     except Exception as exc:
                         print("Gemini error:", exc)
-            core.create_case(store, user["id"], org_id, need, summary.strip(), target, jpeg, check)
+            core.create_case(store, user["id"], org_id, need, summary.strip(), target, jpeg, check, people)
             del st.session_state["need"]
             st.session_state.flash = "Case idare ko chala gaya."
             st.switch_page(PAGES["my_cases"])
@@ -208,11 +210,22 @@ def show_check(check):
     st.caption("AI ghalti kar sakta hai. Faisla idare ka hai.")
 
 
+def show_duplicates(case, cases, who):
+    matches = core.find_duplicates(case, cases, who)
+    if not matches:
+        return
+    st.warning("⚠️ Mumkin duplicate. Pehle check karein, phir faisla karein.")
+    for other, reasons in matches[:5]:
+        org = who.get(other["org_id"], {}).get("name", "")
+        st.text(f"#{other['id']} · {org} · {other['created'][:10]} · {STATUS[other['status']]}\nWajah: {', '.join(reasons)}")
+
+
 def verify_page():
     st.title("Verification")
     who = {u["id"]: u for u in store.all("users")}
     order = {"high": 0, "medium": 1, "low": 2}
-    cases = [c for c in store.all("cases") if c["org_id"] == user["id"] and c["status"] == "pending"]
+    everything = store.all("cases")
+    cases = [c for c in everything if c["org_id"] == user["id"] and c["status"] == "pending"]
     cases.sort(key=lambda c: (order[c["urgency"]], c["created"]))
     if not cases:
         st.success("Koi case baqi nahi.")
@@ -221,7 +234,8 @@ def verify_page():
             case_header(case)
             person = who.get(case["needy_id"], {})
             st.caption(f"Darkhwast guzar: {person.get('name')} · {person.get('phone') or 'phone nahi diya'}")
-            st.text(f"Asal baat: {case['transcript']}")
+            st.text(f"Asal baat: {case['transcript']}\nLog: {case.get('people') or 'nahi bataya'}")
+            show_duplicates(case, everything, who)
             if case["document"]:
                 st.image(base64.b64decode(case["document"]), width=350)
             else:
@@ -264,6 +278,82 @@ def org_cases_page():
                             store.update("cases", case["id"], status="completed", org_note=note.strip())
                             st.rerun()
                         st.warning("Tafseel likhein, donor yeh parhega.")
+
+
+def paper_form_page():
+    st.title("Kaghzi form se case")
+    st.write("Form ki photo lein. Gemini record banayega, aap check kar ke save karein.")
+    st.info("Demo hai, sirf farzi form istemal karein. Photo Gemini ko bheji jati hai.")
+    if "flash" in st.session_state:
+        st.success(st.session_state.pop("flash"))
+    photo = st.file_uploader("Form ki photo", ["jpg", "jpeg", "png"])
+    if st.button("Form parhein", type="primary", disabled=not photo):
+        if not API_KEY:
+            st.error("Gemini API key nahi mili.")
+            return
+        try:
+            with st.spinner("Gemini form parh raha hai..."):
+                jpeg = core.shrink_image(photo.getvalue())
+                st.session_state.form = (core.read_paper_form(jpeg, API_KEY), jpeg, new_id())
+        except Exception as exc:
+            print("Gemini error:", exc)
+            st.error("Form parha nahi ja saka. Saaf photo ke saath dobara koshish karein.")
+            return
+    if "form" not in st.session_state:
+        return
+    record, jpeg, key = st.session_state.form
+    st.image(jpeg, width=350)
+    for item in record.unclear:
+        st.text(f"⚠️ {item}")
+    kinds = ["emergency", "blood", "medical", "food", "education", "job", "financial", "other"]
+    with st.form(f"paper-{key}"):
+        name = st.text_input("Naam", record.name)
+        phone = st.text_input("Phone", record.phone)
+        area = st.text_input("Ilaqa", record.area)
+        kind = st.selectbox("Zaroorat", kinds, index=kinds.index(record.category))
+        people = st.number_input("Kitne logon ke liye?", 1, 100, min(max(record.people, 1), 100))
+        target = st.number_input("Raqam (Rs)", 500, 5_000_000, min(max(record.amount, 500), 5_000_000), 500)
+        summary = st.text_area("Khulasa (naam ya phone na likhein)", record.public_summary)
+        if st.form_submit_button("Check kar liya, save karein"):
+            if not name.strip() or not summary.strip():
+                st.warning("Naam aur khulasa zaroori hain.")
+                return
+            person = store.put("users", new_id(), {
+                "role": "needy", "name": name.strip(), "area": area.strip(), "phone": phone.strip(), "about": "", "walk_in": True})
+            need = record.model_copy(update={"area": area.strip(), "category": kind})
+            core.create_case(store, person, user["id"], need, summary.strip(), target, jpeg, people=people)
+            del st.session_state["form"]
+            st.session_state.flash = "Record ban gaya. Ab Verification mein dekhein."
+            st.rerun()
+
+
+def meals_page():
+    st.title("Kal ke khane")
+    if "flash" in st.session_state:
+        st.success(st.session_state.pop("flash"))
+    left, right = st.columns(2)
+    per_person = left.number_input("Fi shakhs khane", 1, 3, 2)
+    buffer = right.slider("Ehtiyati izafa (%)", 0, 30, 10)
+    rows = core.estimate_meals(store.all("meals"), store.all("cases"), user["id"], per_person, buffer)
+    if rows:
+        st.metric("Kal ke kul khane (andaza)", f"{sum(r['Kal ke khane'] for r in rows):,}")
+        st.dataframe(rows, hide_index=True, use_container_width=True)
+        st.caption("Hisaab: (pichle 7 records ka ausat + nayi darkhwaston ke log × fi shakhs khane) + izafa. "
+                   "Yeh andaza hai, aakhri faisla staff ka hai. Demo idaron ki purani ginti farzi hai.")
+        if any(r["Din ka record"] < 3 for r in rows):
+            st.caption("Jahan 3 din se kam record hai, wahan andaza kamzor hai.")
+    else:
+        st.write("Abhi koi record nahi. Neeche aaj ki ginti likhein.")
+    st.subheader("Aaj ki ginti likhein")
+    with st.form("meals", clear_on_submit=True):
+        location = st.text_input("Jagah", placeholder="Korangi")
+        served = st.number_input("Kitne khane diye?", 0, 100_000, 0)
+        if st.form_submit_button("Save karein"):
+            if location.strip():
+                core.log_meals(store, user["id"], location, core.now()[:10], served)
+                st.session_state.flash = "Ginti save ho gayi."
+                st.rerun()
+            st.warning("Jagah likhna zaroori hai.")
 
 
 # ---------- Donor ----------
@@ -377,7 +467,9 @@ else:
     elif user["role"] == "org":
         PAGES["verify"] = st.Page(verify_page, title="Verification", icon="🔎", url_path="verify", default=True)
         PAGES["cases"] = st.Page(org_cases_page, title="Hamare cases", icon="📄", url_path="cases")
-        menu = ["verify", "cases", "profile"]
+        PAGES["paper"] = st.Page(paper_form_page, title="Kaghzi form", icon="📝", url_path="paper-form")
+        PAGES["meals"] = st.Page(meals_page, title="Kal ke khane", icon="🍲", url_path="meals")
+        menu = ["verify", "paper", "meals", "cases", "profile"]
     else:
         PAGES["donate"] = st.Page(donate_page, title="Verified cases", icon="💚", url_path="donate", default=True)
         PAGES["history"] = st.Page(my_donations_page, title="Meri donations", icon="📄", url_path="history")
