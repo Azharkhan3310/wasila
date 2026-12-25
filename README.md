@@ -4,7 +4,11 @@
 
 Built for CodeStorm Karachi 2026, track: *Khidmat - Community Welfare*.
 
-**Live demo:** https://wasila-394920616225.asia-south1.run.app
+**Live demo:** https://wasila-5izpatjgewuxntk78ie2vg.streamlit.app/
+
+**Old live demo (Cloud Run, currently offline):** https://wasila-394920616225.asia-south1.run.app
+
+Originally deployed on Cloud Run with Firestore. The event billing account was closed on the morning of 25 Dec, so this demo runs on Streamlit Community Cloud with SQLite.
 
 ## Problem
 With paper forms, welfare teams can't easily see who has already been helped. Donors often can't tell whether a request for help is genuine, and people in need struggle to present their case. Wasila puts a welfare organisation in between.
